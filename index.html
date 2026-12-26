@@ -63,6 +63,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 6px;t
 .nrm{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
 dialog{max-height:90vh;overflow:auto}
 .srow{grid-template-columns:1fr 1fr 1fr 30px!important}
+.bk{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.bk label{font-size:12px;color:var(--mut);display:grid;gap:4px}
+.warn{background:rgba(239,69,101,.12);border:2px solid var(--bad);border-radius:16px;padding:12px;margin-top:12px;font-size:14px}
+.hero{transition:background .4s}details summary{list-style:none}
 </style>
 </head>
 <body>
@@ -71,31 +74,39 @@ dialog{max-height:90vh;overflow:auto}
   <h1>💜 התקציב שלנו</h1>
   <div style="display:flex;gap:8px;align-items:center">
     <div class="month"><button class="btn" id="nx">›</button><b id="mn"></b><button class="btn" id="pv">‹</button></div>
+    <button class="btn" id="bk" title="גיבוי נתונים">💾</button>
     <button class="btn" id="set" title="הגדרות">⚙️</button>
   </div>
 </header>
 
-<section class="hero">
+<section class="hero" id="hero">
   <div class="ring" id="ring"><div id="pct"></div></div>
   <div style="flex:1;min-width:200px">
-    <small>נשאר בתקציב הרגיל</small>
+    <small>💸 זמין לבזבוז בפועל</small>
     <div class="big" id="rem"></div>
     <small id="remsub"></small>
-    <div class="stats"><div><span>מתוך זה שמור לחיסכון</span><b id="hs"></b></div><div><span>זמין להוצאות</span><b id="hv"></b></div><div><span>חריגות החודש</span><b id="hx"></b></div><div><span>מצב בפועל אחרי חריגות</span><b id="ha"></b></div></div>
+    <div class="stats"><div><span id="s1l">תקציב חודשי</span><b id="s1"></b></div><div><span>סה״כ הוצאות החודש</span><b id="s2"></b></div><div><span>נשאר בתקציב</span><b id="s3"></b></div></div>
   </div>
 </section>
-<section class="kpis" id="kpis"></section>
-<section class="card" style="padding:12px 16px"><div class="nrm" id="nrm"></div></section>
+<section id="warn"></section>
 
 <section class="card" id="acc">
-  <h2>💳 מצב החשבון</h2>
-  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-    <span>יתרה זמינה בחשבון:</span>
-    <input id="bal" type="number" step="0.01" inputmode="decimal" placeholder="₪" style="width:140px">
-    <button class="btn" id="balb" style="padding:6px 12px;font-size:13px">עדכון יתרה</button>
+  <h2>💳 מצב חשבון הבנק</h2>
+  <div class="bk">
+    <label>יתרת עו״ש נוכחית<input id="bal" type="number" step="0.01" inputmode="decimal" placeholder="₪"></label>
+    <label>חיובי אשראי שטרם ירדו<input id="cr" type="number" step="0.01" inputmode="decimal" placeholder="₪"></label>
+    <label>התחייבויות נוספות שטרם ירדו<input id="pd" type="number" step="0.01" inputmode="decimal" placeholder="₪"></label>
   </div>
+  <button class="btn pri" id="balb" style="margin-top:8px;padding:7px 14px;font-size:13px">עדכון יתרה</button>
+  <div class="note">חיובי אשראי שכבר הוזנו כהוצאות לא נספרים שוב בתקציב, הם משמשים רק לחישוב התזרים.</div>
   <div id="accv" style="margin-top:12px;display:grid;gap:6px"></div>
+  <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><select id="dpp" style="width:auto"></select><input id="dpa" type="number" inputmode="decimal" placeholder="סכום הפקדה" style="width:140px"><button class="btn" id="dpb">רשום הפקדה</button></div>
+  <div class="note">הפקדה שנרשמת כאן מתווספת אוטומטית גם ליתרת העו״ש.</div>
 </section>
+
+<section class="card"><h2>💰 חיסכון וכרית</h2><div id="svv" style="display:grid;gap:6px"></div></section>
+
+<details class="card" id="det"><summary style="cursor:pointer;font-weight:700">🔍 פירוט החישוב</summary><div id="detv" style="margin-top:10px;display:grid;gap:6px"></div></details>
 
 <section class="card">
   <h2>➕ הוצאה חדשה</h2>
@@ -109,7 +120,7 @@ dialog{max-height:90vh;overflow:auto}
     <label class="chk full"><input type="checkbox" id="xx"> ⚡ הוצאה חריגה (חופשה, תיקון, ריהוט...) – לא נספרת בתקציב הקטגוריה</label>
     <button class="btn pri full" id="go">הוסף הוצאה</button>
   </div>
-  <div class="note" id="hint">הקטגוריה נבחרת אוטומטית לפי מה שכתבתם, ואפשר לשנות.</div>
+  <div class="note" id="hint">הקטגוריה נבחרת אוטומטית לפי מה שכתבתם, ואפשר לשנות. התאריך קובע לאיזה חודש בתקציב ההוצאה שייכת.</div>
 </section>
 
 <section class="cats" id="cats"></section>
@@ -203,29 +214,45 @@ function render(){
   const bud=t=>cs.filter(c=>c.t===t).reduce((s,c)=>s+ +c.b,0);
   const sp=t=>sum(reg.filter(e=>ty(e.cat)===t));
   const fixedB=bud("fixed"),fixedS=sp("fixed"),varS=sp("var"),unuS=sum(unu),cush=sp("cushion"),goals=sp("goal");
-  const pool=inc-fixedB-bud("cushion")-bud("goal");
-  const regSpent=sum(reg),actual=fixedS+varS+unuS,left=inc-sum(ex),regLeft=inc-regSpent;
-  const p=inc>0?Math.min(100,regSpent/inc*100):100;
-  $("rem").textContent=f(regLeft);
-  $("remsub").textContent="מתוך "+f(inc)+" בחודש · הוצאות רגילות "+f(regSpent);
-  const sav=Math.max(0,bud("cushion")-cush);$("hs").textContent=f(sav);$("hv").textContent=f(regLeft-sav);
-  $("hx").textContent=f(unuS);$("ha").textContent=f(left);
+  const f2=n=>n.toLocaleString("he-IL",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₪";
+  const row=(a,b,c)=>`<div style="display:flex;justify-content:space-between;gap:10px"><span>${a}</span><b${c?` style="color:${c}"`:""}>${b}</b></div>`;
+  const regSpent=sum(reg),all=sum(ex),R=inc-all;
+  const isCurM=mon===today().slice(0,7),hasBank=S.bal!=null,bal=hasBank?+S.bal:0,cr=+S.cr||0,pd=+S.pd||0,E=bal-cr-pd;
+  const saveT=bud("cushion"),saved=cush,reserve=Math.max(0,saveT-saved);
+  const useCash=isCurM&&hasBank,byB=R-reserve,byC=E-reserve;
+  const A=Math.max(0,useCash?Math.min(byB,byC):byB);
+  let why="";
+  if(useCash&&E<0)why=`חסרים ${f2(-E)} בחשבון לכיסוי החיובים הצפויים`;
+  else if(R<0)why=`עברתם את התקציב החודשי ב־${f2(-R)}`;
+  else if(byB<=0)why="כל מה שנשאר בתקציב שמור לחיסכון";
+  else if(useCash&&byC<=0)why=`היתרה בחשבון לא מכסה את הסכום השמור לחיסכון (חסרים ${f2(reserve-E)})`;
+  const st=A<=0?["#ef4565","#d6336c","#e03a5e"]:A<inc*.15?["#f5a524","#f97316","#f48a1b"]:["#22b07d","#12936b","#17a074"];
+  $("hero").style.background=`linear-gradient(135deg,${st[0]},${st[1]})`;$("hero").style.boxShadow="0 12px 32px rgba(0,0,0,.18)";$("pct").style.background=st[2];
+  const p=inc>0?Math.min(100,Math.max(0,all/inc*100)):100;
   $("pct").textContent=Math.round(p)+"%";
   $("ring").style.background=`conic-gradient(#fff ${p*3.6}deg,rgba(255,255,255,.28) 0)`;
-  $("kpis").innerHTML=[["💵 נכנס החודש",inc],["📌 מיועד לקבועים",fixedB],["💸 הוצא בפועל",actual],["🎯 נצבר לחשבונות עתידיים",goals],["🛌 נשמר בכרית",cush]].map(k=>`<div class="kpi"><span>${k[0]}</span><b>${f(k[1])}</b></div>`).join("");
-  $("nrm").innerHTML=`<span>🔁 חודש רגיל: <b>${f(fixedS+varS)}</b></span><span>⚡ חריגות: <b>${f(unuS)}</b></span><span>סה״כ כולל חריגות: <b>${f(actual)}</b></span>`;
-  const bal=S.bal==null?null:+S.bal,f2=n=>n.toLocaleString("he-IL",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₪";
-  if(document.activeElement!==$("bal")&&bal!=null)$("bal").value=bal;
-  const row=(a,b,c)=>`<div style="display:flex;justify-content:space-between;gap:10px"><span>${a}</span><b${c?` style="color:${c}"`:""}>${b}</b></div>`;
-  let ah=`<div style="font-weight:700">הפקדה חודשית רגילה</div>`+row(esc(S.names[1]),f(S.each))+row(esc(S.names[0]),f(S.each))+row("סה״כ",f(S.each*2))+`<div style="border-top:1px solid var(--line);margin:6px 0"></div><div style="font-weight:700">כמה צריך להעביר בפועל</div>`;
-  if(bal==null)ah+=`<div class="note">הזינו את היתרה הזמינה בחשבון ולחצו "עדכון יתרה" כדי לראות כמה צריך להעביר.</div>`;
+  $("rem").textContent=f(A);
+  $("remsub").textContent=A<=0?why:useCash?"אחרי חיסכון, חיובים עתידיים ומצב הבנק":isCurM?"לפי התקציב בלבד, הזינו יתרת בנק לחישוב מדויק":"לפי התקציב בלבד, מצב הבנק מתייחס לחודש הנוכחי";
+  $("s1l").textContent="תקציב חודשי · "+f(S.each)+" לכל אחד";$("s1").textContent=f(inc);$("s2").textContent=f(all);$("s3").textContent=f(R);
+  const room=cs.filter(c=>c.t!=="cushion"&&c.t!=="goal"&&+c.b>0&&+c.b-sum(reg.filter(e=>e.cat===c.id))>.5);
+  $("warn").innerHTML=R<0&&room.length?`<div class="warn">⚠️ עברתם את התקציב הכולל ב־${f(-R)}, למרות שנשאר כסף בקטגוריות: ${room.slice(0,5).map(c=>c.e+" "+esc(c.n)+" ("+f(+c.b-sum(reg.filter(e=>e.cat===c.id)))+")").join(" · ")}</div>`:"";
+  if(![ "bal","cr","pd"].some(i=>document.activeElement===$(i))){$("bal").value=hasBank?bal:"";$("cr").value=S.cr||"";$("pd").value=S.pd||""}
+  const dpv=$("dpp").value;$("dpp").innerHTML=S.names.map((n,i)=>`<option value="${i}">${esc(n)}</option>`).join("");if(dpv)$("dpp").value=dpv;
+  let ah="";
+  if(!isCurM)ah=`<div class="note">חישוב ההעברה מתייחס לחודש הנוכחי. עברו לחודש הנוכחי כדי לראות אותו.</div>`;
+  else if(!hasBank)ah=`<div class="note">הזינו את יתרת העו״ש ולחצו "עדכון יתרה" כדי לראות כמה צריך להעביר.</div>`;
   else{
-    const need=Math.round((regLeft-bal)*100)/100;
-    ah+=row("נשאר בתקציב החודש",f2(regLeft))+row("יתרה זמינה בחשבון",f2(bal));
-    if(need>0){const h2=Math.ceil(need*100/2)/100;ah+=row("חסר להשלמה",f2(need),"var(--bad)")+row(esc(S.names[1])+" צריכה להעביר",f2(h2))+row(esc(S.names[0])+" צריך להעביר",f2(h2))}
-    else ah+=`<div style="color:var(--ok);font-weight:700">✅ אין צורך להעביר כסף כרגע</div><div class="note" style="font-size:14px">יש בחשבון ${f2(Math.max(0,-need))} מעבר לסכום הנדרש.</div>`;
+    const Tt=Math.max(0,Math.round((R-E)*100)/100),h2=Math.ceil(Tt*100/2)/100,gap=Math.max(0,-E),dp=(S.dep&&S.dep[mon])||[0,0];
+    ah=row("יתרה צפויה אחרי כל החיובים",f2(E),E<0?"var(--bad)":"var(--ok)")+row("הפקדה חודשית רגילה",f(S.each)+" לכל אחד");
+    if(gap>0)ah+=row("פער לכיסוי (יתרה צפויה שלילית)",f2(Math.ceil(gap*100/2)/100)+" לכל אחד","var(--bad)");
+    ah+=row("הופקד החודש",`${esc(S.names[1])} ${f(dp[1]||0)} · ${esc(S.names[0])} ${f(dp[0]||0)}`);
+    if(Tt>0)ah+=row("נשאר להעביר לכל אחד",f2(h2),"var(--bad)")+row("סה״כ להעברה",f2(Tt));
+    else ah+=`<div style="color:var(--ok);font-weight:700">✅ אין צורך להעביר כסף כרגע</div><div class="note" style="font-size:14px">יש בחשבון ${f2(Math.max(0,E-Math.max(R,0)))} מעבר לסכום הנדרש.</div>`;
   }
   $("accv").innerHTML=ah;
+  const cum=sum(EX.filter(e=>{const t=ty(e.cat);return t==="cushion"||t==="goal"}));
+  $("svv").innerHTML=row("יעד חיסכון חודשי",f(saveT))+row("נחסך בפועל החודש",f(saved),saved>0?"var(--ok)":"")+row("עדיין לא נחסך החודש",f(reserve))+row("חיסכון מצטבר מכל החודשים",f(cum),"var(--ok)")+`<div class="note">כסף נחשב חיסכון רק אחרי שנרשמה הפקדה בפועל לכרית / חיסכון.</div>`;
+  $("detv").innerHTML=row("הוצאות רגילות",f2(regSpent))+row("הוצאות חריגות",f2(unuS))+row("סה״כ הוצאות",f2(all))+row("נשאר בתקציב",f2(R))+row("שמור לחיסכון (טרם נחסך)",f2(reserve))+row("מיועד לקבועים",f2(fixedB))+row("נצבר לחשבונות עתידיים",f2(goals))+(hasBank?row("יתרת עו״ש",f2(bal))+row("חיובי אשראי שטרם ירדו",f2(cr))+row("התחייבויות שטרם ירדו",f2(pd))+row("יתרה צפויה",f2(E)):"");
   const cur=$("cs").value;
   $("cs").innerHTML=cs.map(c=>`<option value="${c.id}">${c.e} ${esc(c.n)}</option>`).join("");
   if(cur)$("cs").value=cur;
@@ -309,8 +336,10 @@ function editEx(id){const e=EX.find(x=>x.id===id);if(!e)return;EID=id;$("en").va
   $("ec").value=e.cat;$("ed").showModal()}
 $("es").onclick=()=>{updEx(EID,{note:$("en").value.trim(),cat:$("ec").value});$("ed").close()};
 $("ex2").onclick=()=>$("ed").close();
-function setBal(){const v=parseFloat($("bal").value);if(isNaN(v))return;S.bal=v;saveSettings()}
-$("balb").onclick=setBal;$("bal").onkeydown=e=>{if(e.key==="Enter")setBal()};
+function setBal(){const v=parseFloat($("bal").value);if(isNaN(v))return;S.bal=v;S.cr=parseFloat($("cr").value)||0;S.pd=parseFloat($("pd").value)||0;saveSettings()}
+$("balb").onclick=setBal;["bal","cr","pd"].forEach(i=>$(i).onkeydown=e=>{if(e.key==="Enter")setBal()});
+$("dpb").onclick=()=>{const v=parseFloat($("dpa").value);if(!v||v<=0)return;const i=+$("dpp").value;S.dep=S.dep||{};const a=S.dep[mon]||[0,0];a[i]=(a[i]||0)+v;S.dep[mon]=a;if(S.bal!=null)S.bal=+S.bal+v;$("dpa").value="";saveSettings()};
+$("bk").onclick=()=>{try{const b=new Blob([JSON.stringify({settings:S,expenses:EX},null,1)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="budget-backup-"+today()+".json";a.click()}catch(e){}};
 
 $("pv").onclick=()=>shift(-1);$("nx").onclick=()=>shift(1);
 function shift(d){let [y,m]=mon.split("-").map(Number);m+=d;if(m<1){m=12;y--}if(m>12){m=1;y++}mon=y+"-"+String(m).padStart(2,"0");render()}
